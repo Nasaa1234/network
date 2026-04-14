@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Эхлээд JWT custom claim (get() дуудагдахгүй) — submissions жагсаалтын query ажиллана.
+    // Firestore-д role=admin л байхад get() ашигласан list query ихэвчлэн permission-denied өгдөг.
+    function isAdmin() {
+      return signedIn() && (
+        request.auth.token.admin == true
+        || (userDoc().exists && userDoc().data.role == 'admin')
+      );
+    }
+
+    match /users/{userId} {
+      // Тусдаа мөр: эзэмшигчид isAdmin()-ийн get() шалгагдахгүй
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow read: if isAdmin();
+
+      allow create: if isOwner(userId)
+        && request.resource.data.role == 'user'
+        && request.resource.data.email is string
+        && request.resource.data.email.size() > 0;
+
+      allow update: if isAdmin()
+        || (isOwner(userId)
+            && request.resource.data.role == resource.data.role);
+
+      allow delete: if isAdmin();
+    }
+
+    match /submissions/{docId} {
+      allow read: if isOwner(docId);
+      allow read: if isAdmin();
+
+      allow create: if isOwner(docId)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && !exists(/databases/$(database)/documents/submissions/$(docId));
+
+      // Админ: төлөв, бүх талбар. Хэрэглэгч: зөвхөн татгалзсаны дараа дахин илгээх (pending).
+      allow update: if isAdmin()
+        || (isOwner(docId)
+            && resource.data.status == 'rejected'
+            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.userId == resource.data.userId
+            && request.resource.data.status == 'pending');
+
+      allow delete: if isAdmin();
+    }
+  }
+}

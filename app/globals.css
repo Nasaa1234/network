@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+:root {
+  --page-bg: #f4f6f8;
+  --foreground: #0f172a;
+}
+
+@theme inline {
+  --color-background: var(--page-bg);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-noto), ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  background: var(--page-bg);
+  color: var(--foreground);
+}

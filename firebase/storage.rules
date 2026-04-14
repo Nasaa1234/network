@@ -1,0 +1,45 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return firestore.get(/databases/(default)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && userDoc().exists
+        && userDoc().data.role == 'admin';
+    }
+
+    // Upload: зөвхөн эзэмшигчийн хавтас; PDF өргөтгөл + 10MB (contentType зарим үед хоосон тул MIME шалгалтыг хассан)
+    function ownerPdfOk(userId, fileName) {
+      return signedIn()
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size < 10 * 1024 * 1024
+        && fileName.matches('.*\\.[pP][dD][fF]$');
+    }
+
+    match /submissions/{userId}/{fileName} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow read: if isAdmin();
+
+      allow create: if ownerPdfOk(userId, fileName);
+      allow update: if ownerPdfOk(userId, fileName);
+
+      allow delete: if signedIn() && request.auth.uid == userId;
+      allow delete: if isAdmin();
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
